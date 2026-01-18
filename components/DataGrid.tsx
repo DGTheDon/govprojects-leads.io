@@ -27,12 +27,17 @@ const DataGrid: React.FC<DataGridProps> = ({
     }).format(val);
   };
 
-  const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: '2-digit'
-    });
+  const formatDate = (dateStr: string | null) => {
+    if (!dateStr) return 'N/A';
+    try {
+      return new Date(dateStr).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: '2-digit'
+      });
+    } catch (e) {
+      return 'Invalid Date';
+    }
   };
 
   const SortIcon = ({ columnKey }: { columnKey: SortField }) => {
@@ -71,8 +76,8 @@ const DataGrid: React.FC<DataGridProps> = ({
       {/* Body */}
       <div className="divide-y divide-gray-100">
         {leads.length === 0 ? (
-           <div className="py-12 flex flex-col items-center justify-center text-gray-400">
-              <p>No leads found matching your criteria.</p>
+           <div className="py-24 flex flex-col items-center justify-center text-gray-400">
+              <p className="text-lg">No leads found matching your criteria.</p>
            </div>
         ) : (
           leads.map((lead) => {
@@ -82,9 +87,9 @@ const DataGrid: React.FC<DataGridProps> = ({
                 key={lead.id}
                 onClick={() => onRowClick(lead)}
                 className={`
-                  grid grid-cols-[40px_1.5fr_1fr_1fr_0.8fr_0.8fr] gap-4 px-6 py-4 
-                  items-center hover:bg-surface-variant cursor-pointer transition-colors group
-                  ${isSelected ? 'bg-navy-50 hover:bg-navy-100' : ''}
+                  grid grid-cols-[40px_1.5fr_1fr_1fr_0.8fr_0.8fr] gap-4 px-6 py-2.5
+                  items-center hover:bg-gray-50 cursor-pointer transition-colors group
+                  ${isSelected ? 'bg-blue-50/50 hover:bg-blue-100/50' : ''}
                 `}
               >
                 {/* Checkbox Column */}
@@ -171,7 +176,7 @@ const DataGrid: React.FC<DataGridProps> = ({
                   <div className="text-sm text-gray-900">{formatDate(lead.award_date)}</div>
                   <div className="flex items-center justify-end gap-1 text-xs text-gray-500 mt-1">
                       <MapPin size={10} />
-                      {lead.location_city}, {lead.location_state}
+                      {lead.location_city || 'Unknown'}, {lead.location_state || 'US'}
                   </div>
                 </div>
               </div>

@@ -1,0 +1,56 @@
+{
+  "version": "4.0",
+  "project": "GovProjects Leads.io",
+  "strategic_goals": [
+    {
+      "id": "GOAL-001",
+      "description": "Extract and verify federal contract awards >$50k for lead generation.",
+      "priority": "CRITICAL"
+    },
+    {
+      "id": "GOAL-002",
+      "description": "Provide automatic stock ticker matching for public company contractors.",
+      "priority": "HIGH"
+    }
+  ],
+  "technical_mechanisms": [
+    {
+      "id": "MECH-101",
+      "name": "USA Spending Scraper",
+      "description": "Python consumer for the USA Spending API with pagination support.",
+      "location": "scripts/fetch_leads.py"
+    },
+    {
+      "id": "MECH-102",
+      "name": "Local SQLite Persistence",
+      "description": "Local relational storage using SQLite (leads.db). No external credentials required.",
+      "location": "scripts/database.py"
+    },
+    {
+      "id": "MECH-103",
+      "name": "AI Enrichment Service",
+      "description": "Uses LLM (Google Gemini/OpenAI) to extract contact details and stock tickers from contractor names.",
+      "location": "scripts/enrichment.py"
+    }
+  ],
+  "constraints": [
+    {
+      "id": "CONS-001",
+      "description": "100 requests per minute ceiling on USA Spending API.",
+      "type": "RATE_LIMIT"
+    },
+    {
+      "id": "CONS-002",
+      "description": "Strict compliance with PRD v2.1 Material Design 3 specs.",
+      "type": "UI_DESIGN"
+    }
+  ],
+  "bridges": [
+    {
+      "id": "BRDG-001",
+      "goal_id": "GOAL-001",
+      "mechanism_id": "MECH-101",
+      "description": "Scraper enables lead extraction goal."
+    }
+  ]
+}

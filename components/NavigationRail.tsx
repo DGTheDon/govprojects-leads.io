@@ -19,9 +19,10 @@ const NavigationRail: React.FC<NavigationRailProps> = ({ activeTab, setActiveTab
         <div className="bg-navy-800 text-white p-1.5 rounded-lg shrink-0">
           <Box size={20} strokeWidth={2.5} />
         </div>
-        <span className="ml-3 font-semibold text-navy-800 text-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 whitespace-nowrap overflow-hidden">
-          GovProjects
-        </span>
+        <div className="ml-3 flex flex-col leading-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 whitespace-nowrap overflow-hidden">
+          <span className="font-bold text-navy-800 text-lg tracking-tight">GovProjects</span>
+          <span className="text-[10px] font-bold text-navy-500 uppercase tracking-widest">Leads.io</span>
+        </div>
       </div>
 
       <nav className="flex-1 py-6 flex flex-col gap-2 px-3">

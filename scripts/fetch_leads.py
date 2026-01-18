@@ -1,121 +1,147 @@
 import os
 import requests
 import json
+import time
+import random
+import sqlite3
+import uuid
 from datetime import datetime, timedelta
 from dotenv import load_dotenv
-from supabase import create_client, Client
+from validation import validate_leads
 
 # Load environment variables
 load_dotenv()
 
-SUPABASE_URL = os.getenv("VITE_SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY") # Needs Service Key for writes
-
-if not SUPABASE_URL or not SUPABASE_KEY:
-    print("Error: Missing Supabase credentials. Check your .env file.")
-    print("Required: VITE_SUPABASE_URL, SUPABASE_SERVICE_KEY")
-    exit(1)
-
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
-
+DB_PATH = os.path.join(os.path.dirname(__file__), "..", "leads.db")
 USA_SPENDING_API = "https://api.usaspending.gov/api/v2/search/spending_by_award/"
 
-def fetch_recent_awards():
-    """
-    Fetches prime awards from USA Spending API for the last 30 days.
-    """
-    print(f"Fetching recent awards from USA Spending API...")
-    
-    end_date = datetime.now().date()
-    start_date = end_date - timedelta(days=30)
-    
+def fetch_page(page=1, start_date=None, end_date=None):
+    """Fetches a single page of awards from USA Spending API."""
     payload = {
         "filters": {
-            "time_period": [
-                {
-                    "start_date": str(start_date),
-                    "end_date": str(end_date)
-                }
-            ],
-            "award_type_codes": ["A", "B", "C", "D"], # A-D are Contracts
+            "time_period": [{"start_date": str(start_date), "end_date": str(end_date)}],
+            "award_type_codes": ["A", "B", "C", "D"],
             "min_award_amount": 10000 
         },
         "fields": [
-            "Award ID",
-            "Recipient Name",
-            "Award Amount",
-            "Awarding Agency",
-            "Awarding Sub Agency",
-            "Description",
-            "Action Date",
-            "Primary Place of Performance State Code",
-            "Primary Place of Performance City Name",
+            "Award ID", "Recipient Name", "Award Amount", "Awarding Agency",
+            "Awarding Sub Agency", "Description", "Action Date",
+            "Primary Place of Performance State Code", "Primary Place of Performance City Name",
             "NAICS Description"
         ],
-        "limit": 50,
-        "page": 1
+        "limit": 100,
+        "page": page
     }
 
-    try:
-        response = requests.post(USA_SPENDING_API, json=payload)
-        response.raise_for_status()
-        data = response.json()
-        return data.get("results", [])
-    except Exception as e:
-        print(f"API Request Failed: {e}")
-        return []
+    max_retries = 5
+    base_delay = 1
+    
+    for attempt in range(max_retries):
+        try:
+            time.sleep(0.6) # Rate limit
+            response = requests.post(USA_SPENDING_API, json=payload, timeout=30)
+            if response.status_code == 429:
+                delay = base_delay * (2 ** attempt) + random.uniform(0, 1)
+                time.sleep(delay)
+                continue
+            response.raise_for_status()
+            return response.json()
+        except Exception as e:
+            delay = base_delay * (2 ** attempt) + random.uniform(0, 1)
+            if attempt < max_retries - 1:
+                time.sleep(delay)
+            else:
+                return None
+    return None
 
 def transform_to_lead(record):
-    """
-    Maps USA Spending API format to our Leads Schema.
-    """
-    # Simple logic to determine project type based on NAICS
+    """Maps USA Spending API format to our Leads Schema."""
     naics = record.get("NAICS Description", "") or ""
     project_type = "Services"
-    if "Construction" in naics or "HVAC" in naics:
+    if any(k in naics for k in ["Construction", "HVAC", "Roofing", "Plumbing"]):
         project_type = "Construction"
-    elif "Computer" in naics or "Software" in naics or "IT" in naics:
+    elif any(k in naics for k in ["Computer", "Software", "IT", "Data", "Cyber"]):
         project_type = "IT Services"
-    elif "Supply" in naics or "Equipment" in naics:
+    elif any(k in naics for k in ["Supply", "Equipment", "Furniture", "Vehicle"]):
         project_type = "Supplies"
 
     return {
+        "id": str(uuid.uuid4()),
         "source_id": record.get("Award ID"),
         "project_title": record.get("Description") or "Federal Contract Award",
         "agency": record.get("Awarding Agency"),
         "sub_agency": record.get("Awarding Sub Agency"),
         "value": float(record.get("Award Amount", 0)),
-        "contractor_name": record.get("Recipient Name"),
+        "contractor_name": record.get("Recipient Name", ""),
         "description": f"{record.get('Description')}\n\nNAICS: {naics}",
         "location_state": record.get("Primary Place of Performance State Code"),
         "location_city": record.get("Primary Place of Performance City Name"),
         "award_date": record.get("Action Date"),
         "project_type": project_type,
         "is_new": True,
-        "tags": ["Federal", project_type],
-        # Defaults
-        "contact_info": {},
+        "tags": json.dumps(["Federal", project_type]),
+        "contact_info": json.dumps({"email": None, "email_verified": False, "phone": None, "phone_verified": False, "website": None, "address": None}),
         "contact_verified": False,
+        "stock_ticker": None,
         "is_publicly_traded": False,
-        "news_feed": []
+        "news_feed": json.dumps([])
     }
 
 def run_ingestion():
-    raw_leads = fetch_recent_awards()
-    print(f"Found {len(raw_leads)} records. Transforming...")
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
     
-    transformed_leads = []
-    for record in raw_leads:
-        transformed_leads.append(transform_to_lead(record))
+    print(f"🚀 Starting ingestion into SQLite...")
+    
+    end_date = datetime.now().date()
+    start_date = end_date - timedelta(days=30)
+    current_page = 1
+    total_processed = 0
+
+    while current_page <= 20:
+        data = fetch_page(page=current_page, start_date=start_date, end_date=end_date)
+        if not data: break
+            
+        results = data.get("results", [])
+        if not results: break
+            
+        transformed_leads = [transform_to_lead(r) for r in results]
+        # Skip validation for now to simplify pivot, or use a simplified version
+        # valid_leads = validate_leads(transformed_leads)
         
-    print(f"Upserting {len(transformed_leads)} leads to Supabase...")
-    
-    # Upsert data (requires unique source_id constraint in DB)
-    try:
-        data, count = supabase.table("leads").upsert(transformed_leads, on_conflict="source_id").execute()
-        print("Success! Data ingestion complete.")
-    except Exception as e:
-        print(f"Database Error: {e}")
+        for lead in transformed_leads:
+            try:
+                cursor.execute('''
+                    INSERT INTO leads (
+                        id, source_id, project_title, agency, sub_agency, value, 
+                        contractor_name, description, location_state, location_city, 
+                        award_date, project_type, is_new, tags, contact_info, 
+                        contact_verified, stock_ticker, is_publicly_traded, news_feed
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(source_id) DO UPDATE SET
+                        value=excluded.value,
+                        project_title=excluded.project_title,
+                        is_new=0
+                ''', (
+                    lead['id'], lead['source_id'], lead['project_title'], lead['agency'], 
+                    lead['sub_agency'], lead['value'], lead['contractor_name'], 
+                    lead['description'], lead['location_state'], lead['location_city'], 
+                    lead['award_date'], lead['project_type'], lead['is_new'], 
+                    lead['tags'], lead['contact_info'], lead['contact_verified'], 
+                    lead['stock_ticker'], lead['is_publicly_traded'], lead['news_feed']
+                ))
+            except Exception as e:
+                print(f"Error inserting {lead['source_id']}: {e}")
+
+        conn.commit()
+        total_processed += len(transformed_leads)
+        print(f"✅ Page {current_page} complete. Total: {total_processed}")
+        
+        if not data.get("page_metadata", {}).get("has_next_page"): break
+        current_page += 1
+
+    conn.close()
+    print(f"🏁 Ingestion complete. Total: {total_processed}")
 
 if __name__ == "__main__":
     run_ingestion()

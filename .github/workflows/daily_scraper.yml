@@ -1,0 +1,44 @@
+name: GovProjects Daily Scraper
+
+on:
+  schedule:
+    # Run daily at 6:30 AM (matches Subcontractor Sam's persona)
+    - cron: '30 6 * * *'
+  workflow_dispatch: # Allow manual trigger
+
+jobs:
+  scrape-and-enrich:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r scripts/requirements.txt
+
+      - name: Run Scraper Pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # These are optional for SQLite but kept for future Supabase pivot
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          chmod +x run.sh
+          ./run.sh
+
+      - name: Commit and Push Changes
+        run: |
+          git config --global user.name "GovProjects Bot"
+          git config --global user.email "bot@govprojects-leads.io"
+          git add leads.db src/data/leads.json
+          git commit -m "chore: automated daily lead update [skip ci]" || echo "No changes to commit"
+          git push

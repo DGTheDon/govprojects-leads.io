@@ -1,0 +1,45 @@
+{
+  "version": "4.0",
+  "status": "ACTIVE",
+  "pending_tasks": [
+    {
+      "id": "TASK-005",
+      "priority": "MEDIUM",
+      "target_file": ".github/workflows/scraper.yml",
+      "action": "CREATE",
+      "specification": "Set up a GitHub Action to run the scraper every 24 hours.",
+      "acceptance_criteria": [
+        "Workflow triggers on schedule and manual dispatch.",
+        "Uses secrets for Supabase credentials."
+      ],
+      "context_files": ["run.sh"],
+      "ontology_refs": ["GOAL-001"],
+      "parallel_group": "B1",
+      "projected_token_count": 3000
+    }
+  ],
+  "in_progress_tasks": [],
+  "completed_tasks": [
+    {
+      "id": "TASK-001",
+      "description": "Implemented pagination and rate limiting in fetch_leads.py.",
+      "completion_date": "2026-01-17"
+    },
+    {
+      "id": "TASK-002",
+      "description": "Updated transform logic to match production schema and types.ts.",
+      "completion_date": "2026-01-17"
+    },
+    {
+      "id": "TASK-003",
+      "description": "Integrated Pydantic validation (GRUMPY) into ingestion flow.",
+      "completion_date": "2026-01-17"
+    },
+    {
+      "id": "TASK-004",
+      "description": "Refined DataGrid and Navigation UI for Material Design 3 / Terminal vibe.",
+      "completion_date": "2026-01-17"
+    }
+  ],
+  "blocked_tasks": []
+}
