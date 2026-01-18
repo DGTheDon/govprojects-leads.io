@@ -3,19 +3,36 @@
   "status": "ACTIVE",
   "pending_tasks": [
     {
-      "id": "TASK-005",
-      "priority": "MEDIUM",
-      "target_file": ".github/workflows/scraper.yml",
-      "action": "CREATE",
-      "specification": "Set up a GitHub Action to run the scraper every 24 hours.",
+      "id": "TASK-006",
+      "priority": "HIGH",
+      "target_file": "scripts/fetch_leads.py",
+      "action": "MODIFY",
+      "specification": "Integrate SAM.gov Opportunity API to capture early-stage bids before award.",
       "acceptance_criteria": [
-        "Workflow triggers on schedule and manual dispatch.",
-        "Uses secrets for Supabase credentials."
+        "Fetches active solicitations from sam.gov",
+        "Normalizes SAM.gov fields to the Lead schema",
+        "Handles SAM.gov API key authentication"
       ],
-      "context_files": ["run.sh"],
+      "context_files": ["scripts/fetch_leads.py", "types.ts"],
       "ontology_refs": ["GOAL-001"],
       "parallel_group": "B1",
-      "projected_token_count": 3000
+      "projected_token_count": 8000
+    },
+    {
+      "id": "TASK-007",
+      "priority": "HIGH",
+      "target_file": "scripts/enrichment.py",
+      "action": "MODIFY",
+      "specification": "Upgrade AI enrichment to use web-search (via Gemini) to find actual contact person names and emails.",
+      "acceptance_criteria": [
+        "Agent performs targeted searches for [Company] + 'government contracts contact'",
+        "Extracts real names and emails from search snippets/pages",
+        "Updates leads.db with found contacts"
+      ],
+      "context_files": ["scripts/enrichment.py"],
+      "ontology_refs": ["GOAL-001"],
+      "parallel_group": "B2",
+      "projected_token_count": 6000
     }
   ],
   "in_progress_tasks": [],
@@ -39,6 +56,11 @@
       "id": "TASK-004",
       "description": "Refined DataGrid and Navigation UI for Material Design 3 / Terminal vibe.",
       "completion_date": "2026-01-17"
+    },
+    {
+      "id": "TASK-005",
+      "description": "Set up GitHub Action for daily automated scraping and enrichment.",
+      "completion_date": "2026-01-18"
     }
   ],
   "blocked_tasks": []

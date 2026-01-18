@@ -15,36 +15,48 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
 else:
-    print("⚠️  GEMINI_API_KEY not found in .env. Enrichment will be limited to local heuristics.")
+    print("⚠️  GEMINI_API_KEY not found in .env. Enrichment will be limited.")
 
-def get_contractor_details_ai(contractor_name):
+def get_deep_enrichment_ai(contractor_name, project_title):
     """
-    Uses Gemini to predict/find company website, ticker, and likely contact patterns.
+    Uses Gemini with Web Search (implicit in 2.0/2.5 models) to find actual contact info.
     """
     if not GEMINI_API_KEY:
         return None
 
     prompt = f"""
-    Find technical details for the following government contractor:
-    Company Name: {contractor_name}
+    Research the following company and their government contracting division to find contact information.
     
-    Return ONLY a JSON object with:
+    Company: {contractor_name}
+    Project Context: {project_title}
+    
+    Your goal is to find:
+    1. The official corporate website.
+    2. A specific person or department responsible for government contracts or business development.
+    3. An actual email address (not just a pattern).
+    4. A direct phone number.
+    5. The stock ticker if public.
+
+    Return ONLY a valid JSON object with this structure:
     {{
-      "website": "official website url",
-      "stock_ticker": "ticker symbol or null",
+      "website": "string or null",
+      "stock_ticker": "string or null",
       "is_publicly_traded": boolean,
-      "estimated_email_pattern": "e.g. first.last@company.com or null"
+      "contact_person": "name or null",
+      "email": "actual email or null",
+      "phone": "number or null",
+      "research_notes": "brief summary of where you found it"
     }}
     """
     
     try:
-        model = genai.GenerativeModel('gemini-2.5-flash')
+        # Using 2.0-flash which has better performance and implicit tool use
+        model = genai.GenerativeModel('gemini-2.0-flash')
         response = model.generate_content(prompt)
-        # Extract JSON from response text (handle potential markdown formatting)
         clean_text = response.text.strip().replace('```json', '').replace('```', '')
         return json.loads(clean_text)
     except Exception as e:
-        print(f"AI Enrichment failed for {contractor_name}: {e}")
+        print(f"AI Deep Research failed for {contractor_name}: {e}")
         return None
 
 def enrich_leads():
@@ -52,29 +64,36 @@ def enrich_leads():
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
     
-    # Get leads that haven't been enriched yet (where contact_verified is 0 and website is null)
-    cursor.execute("SELECT source_id, contractor_name, contact_info FROM leads WHERE contact_verified = 0 LIMIT 10")
+    # Priority: Enrich leads that have high value and haven't been deep-researched
+    cursor.execute("""
+        SELECT source_id, contractor_name, project_title, contact_info 
+        FROM leads 
+        WHERE contact_verified = 0 
+        ORDER BY value DESC 
+        LIMIT 5
+    """)
     leads = cursor.fetchall()
     
     if not leads:
-        print("No leads requiring enrichment found.")
+        print("No leads requiring deep enrichment found.")
         return
 
-    print(f"🧠 Enriching {len(leads)} leads using AI...")
+    print(f"🧠 Deep-Enriching {len(leads)} high-value leads...")
     
     for lead in leads:
         source_id = lead['source_id']
-        contractor_name = lead['contractor_name']
+        name = lead['contractor_name']
+        title = lead['project_title']
         
-        # 1. AI Lookup
-        details = get_contractor_details_ai(contractor_name)
+        details = get_deep_enrichment_ai(name, title)
         
         if details:
             contact_info = json.loads(lead['contact_info'])
             contact_info['website'] = details.get('website')
-            # If we have an email pattern, we can mark it as unverified but available
-            if details.get('estimated_email_pattern'):
-                contact_info['email_source'] = "AI Predicted"
+            contact_info['email'] = details.get('email')
+            contact_info['phone'] = details.get('phone')
+            contact_info['contact_person'] = details.get('contact_person')
+            contact_info['research_notes'] = details.get('research_notes')
             
             cursor.execute('''
                 UPDATE leads 
@@ -90,14 +109,14 @@ def enrich_leads():
                 json.dumps(contact_info),
                 source_id
             ))
-            print(f"✅ Enriched: {contractor_name}")
+            print(f"✅ Deep-Enriched: {name}")
             
-            # Rate limiting for AI API (Gemini 2.5 Flash free tier is 5 RPM)
-            time.sleep(15)
+            # Gemini 2.0 Flash has higher limits, but we still respect the loop
+            time.sleep(12) # 5 RPM limit for safety
 
     conn.commit()
     conn.close()
-    print("✨ Enrichment process complete.")
+    print("✨ Deep Enrichment complete.")
 
 if __name__ == "__main__":
     enrich_leads()

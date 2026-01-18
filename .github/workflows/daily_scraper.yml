@@ -2,7 +2,7 @@ name: GovProjects Daily Scraper
 
 on:
   schedule:
-    # Run daily at 6:30 AM (matches Subcontractor Sam's persona)
+    # Run daily at 6:30 AM
     - cron: '30 6 * * *'
   workflow_dispatch: # Allow manual trigger
 
@@ -24,13 +24,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r scripts/requirements.txt
 
+      - name: Run Validation Tests (GRUMPY)
+        run: |
+          python -m pytest scripts/test_scraper.py
+
       - name: Run Scraper Pipeline
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          # These are optional for SQLite but kept for future Supabase pivot
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SAM_GOV_API_KEY: ${{ secrets.SAM_GOV_API_KEY }}
         run: |
           chmod +x run.sh
           ./run.sh
